@@ -1,0 +1,16 @@
+# Program outputs
+output/
+output2/
+output_*/
+
+# Compiled programs
+/marmousi/ti
+/marmousi/tifwi
+/marmousi/ti_4Hz
+/marmousi/tifwi_4Hz
+/marmousi/fwi
+/overthrust/ti
+/overthrust/tifwi
+/overthrust/ti_5Hz
+/overthrust/tifwi_5Hz
+/overthrust/fwi
