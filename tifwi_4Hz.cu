@@ -1,6 +1,6 @@
 /*
  * tifwi_4Hz.cu - Multiscale FWI with missing low frequencies (< 4 Hz), starting from
- *                the trace-integration FWI result, CUDA implementation
+ *                the TIFWI result, CUDA implementation
  * ------------------------------------------------------------------------
  * Reads ./output_4Hz/vp_inv_final.bin produced by ti_4Hz.cu as the initial model and inverts
  * in stages of increasing Ricker peak frequency (STAGE_F0); each stage starts from
@@ -23,7 +23,7 @@
  *                             receiver index fastest
  *   wavelet_raw.bin           unfiltered Ricker wavelet of this stage (NT)
  *   wavelet_hp.bin            wavelet after the high-pass only (NT)
- *   wavelet.bin               wavelet actually used (NT, high-pass and low-pass applied)
+ *   wavelet.bin               source wavelet of this stage (NT, high-pass and low-pass applied)
  *   vp_inv_iter_NN.bin        velocity model every SAVE_EVERY iterations
  *                             (extended grid NZ_E x NX_E, incl. padding)
  *   vp_inv_final.bin          final velocity model (same layout)
@@ -31,7 +31,7 @@
  *   grad_prec_iter_NN.bin     preconditioned gradient       (SAVE_GRAD = 1)
  *   illum_src_iter_NN.bin     source-side illumination      (SAVE_GRAD = 1 and PRECOND_ILLUM = 1)
  *   obj_history.bin           objective function (one value per iteration of the stage)
- *   alpha_history.bin         step length
+ *   alpha_history.bin         step size
  *   beta_history.bin          PRP coefficient
  *   gradnorm_history.bin      L2 norm of the raw gradient
  *   rmse_target_history.bin   RMSE over the target region, water layer included
@@ -54,7 +54,7 @@
 /* ============================= Parameters ============================= */
 
 /* ---- Input / output directories ---- */
-#define INIT_DIR "./output_4Hz"             /* directory holding the TI result */
+#define INIT_DIR "./output_4Hz"             /* directory holding the TIFWI result */
 #define OUT_DIR  "./output_tifwi_4Hz"   /* root of all outputs of this program */
 
 /* ---- Grid and model ----
@@ -1298,7 +1298,7 @@ static void run_stage(float f0, int n_iter, int smooth, float lp_fc,
         /* L2 norm of the raw gradient d_g (before masking and preconditioning) */
         h_gradnorm_hist[k] = sqrtf(reduce_norm2(d_g, NXZ));
 
-        /* ---- 3. step length by Born finite difference ---- */
+        /* ---- 3. step size by Born finite difference ---- */
         snprintf(prefix, 64, "  it %2d/%d step  ", k+1, n_iter);
 
         float max_v = reduce_max(d_v_curr, NXZ);

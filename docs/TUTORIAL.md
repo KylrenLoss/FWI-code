@@ -1,12 +1,12 @@
 # Tutorial
 
-This tutorial shows typical uses of the code. The commands refer to the full-bandwidth Marmousi-II programs `ti.cu` and `tifwi.cu` and are run from the repository root; the other examples work in the same way, and differences in the Overthrust programs are pointed out where they matter. Parameter definitions are in the [User Guide](USER_GUIDE.md).
+This tutorial shows typical uses of the code. The commands refer to the full-bandwidth Marmousi-II programs `ti.cu` and `tifwi.cu` and are run from the repository root; the other examples work in the same way. Settings specific to the Overthrust programs are given in the corresponding sections. Parameter definitions are in the [User Guide](USER_GUIDE.md).
 
 1. [Reading and plotting the results](#1-reading-and-plotting-the-results)
 2. [Using your own velocity model](#2-using-your-own-velocity-model)
 3. [Changing the integration parameters](#3-changing-the-integration-parameters)
 4. [Changing the multiscale stages](#4-changing-the-multiscale-stages)
-5. [Running conventional FWI without trace integration](#5-running-conventional-fwi-without-trace-integration)
+5. [Running conventional FWI](#5-running-conventional-fwi)
 
 ## 1. Reading and plotting the results
 
@@ -66,7 +66,7 @@ Make the same changes in `ti.cu` and `tifwi.cu`:
 | `VMIN_CLAMP`, `VMAX_CLAMP` | velocity range of the model |
 | `NT`, `DT` | number of time samples and time step |
 
-The default configuration uses `VMAX_CLAMP * DT / DX = 0.47` with `DX = DZ`. This ratio is not a general stability limit. When changing `DT`, `DX`, `DZ` or the velocity range, check the stability condition of the 2D finite-difference scheme (second order in time, eighth order in space) for the new values.
+The 2D finite-difference scheme (second order in time, eighth order in space) with `DX = DZ` is stable for `VMAX_CLAMP * DT / DX <= 0.5546`. The default configuration uses 0.47. Choose `DT`, `DX`, `DZ` and `VMAX_CLAMP` so that this condition is satisfied.
 
 In the Overthrust programs, `ACQ_EXT` is 50, `REC_EXT` and `MASK_TAPER_X` are set equal to `ACQ_EXT`, and `N_SHOTS` is computed so that shots with spacing `DSX` cover the extended model. The stability condition is checked at startup (`CFL_LIMIT`).
 
@@ -108,7 +108,7 @@ nvcc -O3 -arch=sm_89 -use_fast_math ti.cu -o ti -lm
 mv output output_rect
 ```
 
-Then compare `output_kaiser/wavelet_int.bin` and `output_rect/wavelet_int.bin` (4001 samples each) and their spectra, as well as the final models and `obj_history.bin` of the two runs. Before running `./tifwi`, make sure the desired result is located at `output/vp_inv_final.bin`.
+Then compare `output_kaiser/wavelet_int.bin` and `output_rect/wavelet_int.bin` (4001 samples each) and their spectra, as well as the final models and `obj_history.bin` of the two runs. Before running `./tifwi`, rename the selected result directory back to `output/`.
 
 ## 4. Changing the multiscale stages
 
@@ -129,12 +129,12 @@ static const float STAGE_LP_FC[N_STAGES]  = { 0.0f,  25.0f };
 
 Higher peak frequencies require a finer grid (`DX`, `DZ`) to avoid numerical dispersion.
 
-## 5. Running conventional FWI without trace integration
+## 5. Running conventional FWI
 
 Set the number of integration passes to zero in a step 1 program to run conventional FWI from the linear initial model with otherwise identical settings:
 
 ```bash
-mv output output_ti              # keep the TI-FWI result, if any
+mv output output_ti              # keep the TIFWI result
 
 # edit ti.cu: #define N_TI_ITER 0
 nvcc -O3 -arch=sm_89 -use_fast_math ti.cu -o fwi -lm

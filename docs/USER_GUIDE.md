@@ -1,6 +1,6 @@
 # User Guide
 
-This guide describes the acquisition geometry, the inputs and outputs, the configurable parameters and the expected behaviour of the programs. Sections 1–6 describe the full-bandwidth Marmousi-II example (`ti.cu` and `tifwi.cu` in the repository root); [Section 7](#7-other-examples) lists what differs in the other examples. For step-by-step examples, see the [Tutorial](TUTORIAL.md).
+This guide describes the acquisition geometry, the inputs and outputs, the configurable parameters and the program output. Sections 1–6 describe the full-bandwidth Marmousi-II example (`ti.cu` and `tifwi.cu` in the repository root); [Section 7](#7-other-examples) lists what differs in the other examples. For step-by-step examples, see the [Tutorial](TUTORIAL.md).
 
 ## 1. Workflow
 
@@ -25,11 +25,11 @@ In both programs, the observed data are synthesized internally from the true mod
 | Source / receiver depth | 10 m |
 | Recording | 4 s, 1 ms sampling (4001 samples) |
 
-### Note on the shot and receiver counts
+### Shots and receivers
 
-**Marmousi-II.** The manuscript describes the 461 receivers within the target region. To reduce boundary artifacts, the code extends the model by 20 edge-replicated grid points (200 m) on each side and places 20 additional receivers in each extension, giving 501 receivers per shot. All 501 traces are used in both inversion steps, and all results are displayed within the original 461 × 141 target region. The 34-point absorbing layer contains no receivers. All 93 shots lie within the target region.
+**Marmousi-II.** The target region contains 93 shots and 461 receivers. To reduce boundary artifacts, the code extends the model by 20 edge-replicated grid points (200 m) on each side and places 20 additional receivers in each extension, giving 501 receivers per shot. All 501 traces are used in both inversion steps, and all results are displayed within the original 461 × 141 target region.
 
-**Overthrust.** The manuscript describes the 81 shots and 401 receivers within the target region. To reduce boundary artifacts, the code extends the model by 50 edge-replicated grid points (500 m) on each side and places 10 additional shots and 50 additional receivers in each extension, giving 101 shots and 501 receivers per shot. All shots and traces are used in both inversion steps, and all results are displayed within the original 401 × 161 target region. The 34-point absorbing layer contains no shots or receivers.
+**Overthrust.** The target region contains 81 shots and 401 receivers. To reduce boundary artifacts, the code extends the model by 50 edge-replicated grid points (500 m) on each side and places 10 additional shots and 50 additional receivers in each extension, giving 101 shots and 501 receivers per shot. All shots and traces are used in both inversion steps, and all results are displayed within the original 401 × 161 target region.
 
 ## 3. Parameters
 
@@ -84,14 +84,14 @@ Martin, G.S., Wiley, R., Marfurt, K.J., 2006. Marmousi2: An elastic upgrade for 
 
 ```text
 output/                        # ti
-├── vp_inv_final.bin           # final TI-FWI model (input of tifwi)
+├── vp_inv_final.bin           # final TIFWI model (input of tifwi)
 ├── vp_inv_iter_NN.bin         # model every 5 iterations
 ├── obs_data.bin               # observed data
 ├── obs_data_int.bin           # integrated, normalized observed data
 ├── wavelet_orig.bin           # Ricker wavelet (4001 samples)
 ├── wavelet_int.bin            # integrated, normalized wavelet
 ├── obj_history.bin            # objective function, one value per iteration
-├── alpha_history.bin          # step length
+├── alpha_history.bin          # step size
 ├── beta_history.bin           # PRP coefficient
 ├── gradnorm_history.bin       # L2 norm of the raw gradient
 └── grad_raw_iter_NN.bin, grad_prec_iter_NN.bin, illum_src_iter_NN.bin
@@ -114,17 +114,17 @@ output2/                       # tifwi
 | Wavelets | float32, 4001 values |
 | History files | float32, one value per iteration |
 
-All files are overwritten when a program is run again. Rename `output/` or `output2/` first if you want to keep earlier results.
+All files are overwritten when a program is run again. To keep earlier results, rename `output/` or `output2/` first.
 
-## 6. Expected behaviour
+## 6. Program output
 
-**Step 1 (`./ti`)** prints the grid, acquisition and integration settings, the GPU name and free memory, and the memory it allocates. It then generates the observed data shot by shot, applies the trace integration to the wavelet and to the observed data, and runs 50 iterations. Each iteration prints one line:
+**Step 1 (`./ti`)** prints the grid, acquisition and integration settings, the GPU name and free memory, and the memory it allocates. It then generates the observed data shot by shot, applies the integration to the wavelet and to the observed data, and runs 50 iterations. Each iteration prints one line:
 
 ```text
   iter  k/50  obj=...  alpha=...  beta=...  ||g||=...  (time s)
 ```
 
-The objective function should decrease over the iterations. The final model `output/vp_inv_final.bin`, cropped to the target region, should recover the large-scale structure of the Marmousi-II model, as in Fig. 7(b) of the manuscript.
+The objective function decreases over the iterations. The final model `output/vp_inv_final.bin`, cropped to the target region, recovers the large-scale features of the Marmousi-II model and corresponds to Fig. 7(b) of the manuscript.
 
 **Step 2 (`./tifwi`)** prints the stage settings and the RMSE of the initial model, then runs the three stages. Each iteration prints the objective function and the RMSE in the target region:
 
@@ -132,9 +132,7 @@ The objective function should decrease over the iterations. The final model `out
   iter  k/50  obj=...  alpha=...  beta=...  ||g||=...  RMSE(target)=...  RMSE(rock)=...  (time s)
 ```
 
-The RMSE should decrease within each stage. The final model `output2/vp_inv_final.bin` should reconstruct the detailed structure of the target region, as in Fig. 7(c) of the manuscript.
-
-Small numerical differences from the manuscript figures are expected on different GPUs and CUDA versions, mainly because of `-use_fast_math`.
+The RMSE decreases within each stage. The final model `output2/vp_inv_final.bin` reconstructs the detailed structure of the target region and corresponds to Fig. 7(c) of the manuscript.
 
 The progress line shows the estimated remaining time of each iteration. The water layer is not updated, and velocities are clipped to 1500–4700 m/s after every update.
 
@@ -157,11 +155,11 @@ The other examples use the same wave-equation solver, gradient preconditioning s
 
 Overthrust paths are relative to `overthrust/`.
 
-At startup, `ti_4Hz` also prints a check of the acquisition geometry (`[geom]`). The Overthrust programs print this check together with checks of the stability condition (`[cfl]`) and of the model files (`[model]`). Lines starting with `[DBG-` in the output of `ti_4Hz`, `overthrust/ti` and `overthrust/ti_5Hz` are diagnostic values of each iteration and do not affect the results.
+At startup, `ti_4Hz` also prints a check of the acquisition geometry (`[geom]`). The Overthrust programs print this check together with checks of the stability condition (`[cfl]`) and of the model files (`[model]`).
 
 ### 7.2 Missing low frequencies
 
-The source wavelet is filtered with a zero-phase trapezoidal high-pass before the observed data are synthesized, so the observed and synthetic data lack the same low frequencies. The filter is used in both steps and in all stages of step 2. In step 1 it is applied before the trace integration; in the 30 Hz stage it is applied before the 35 Hz low-pass.
+The source wavelet is filtered with a zero-phase trapezoidal high-pass before the observed data are synthesized, so the observed and synthetic data lack the same low frequencies. The filter is used in both steps and in all stages of step 2. In step 1 it is applied before the integration; in the 30 Hz stage it is applied before the 35 Hz low-pass.
 
 | Macro | Marmousi-II | Overthrust | Meaning |
 | --- | --- | --- | --- |
@@ -170,7 +168,7 @@ The source wavelet is filtered with a zero-phase trapezoidal high-pass before th
 
 In `ti_4Hz`, `ti_5Hz` and `tifwi_5Hz`, the high-pass can be switched off with `HP_ENABLE 0`.
 
-Because the filtered wavelet is truncated to the recording window, a small amount of energy remains below `HP_F_CUT`. The programs save the wavelet before (`wavelet_raw.bin`) and after (`wavelet_hp.bin`) the high-pass, so its spectrum can be checked. In the output of `ti_4Hz` and `ti_5Hz`, `wavelet_orig.bin` is the high-passed wavelet before trace integration.
+The programs save the wavelet before (`wavelet_raw.bin`) and after (`wavelet_hp.bin`) the high-pass. In the output of `ti_4Hz` and `ti_5Hz`, `wavelet_orig.bin` is the high-passed wavelet before integration.
 
 The Ricker delay `T0` in step 2 is 0.2 s in `tifwi_4Hz` and in the full-bandwidth programs, and 0.7 s in `tifwi_5Hz`.
 
@@ -193,9 +191,9 @@ The Ricker delay `T0` in step 2 is 0.2 s in `tifwi_4Hz` and in the full-bandwidt
 | Shot data files | 101 × 5001 × 501 values (about 1.01 GB) |
 | Wavelet files | 5001 values |
 
-See also the [Note on the shot and receiver counts](#note-on-the-shot-and-receiver-counts).
+See also [Shots and receivers](#shots-and-receivers).
 
-The Overthrust programs have some additional macros:
+The Overthrust programs have the following additional macros:
 
 | Macro | Programs | Meaning |
 | --- | --- | --- |
@@ -207,10 +205,10 @@ The Overthrust programs have some additional macros:
 | `CFL_LIMIT` | all | upper limit of `VMAX_CLAMP * DT / DX` (0.48 with the default settings); the program stops at startup if it is exceeded |
 | `STAGE_SM_R`, `STAGE_SM_SIG` | `tifwi`, `tifwi_5Hz` | radius and sigma of the gradient smoothing in each stage, instead of `SMOOTH_RADIUS` and `SMOOTH_SIGMA` |
 
-The model files are raw little-endian float32, 501 (x) × 161 (z), depth fastest, 322,644 bytes each. The true model is a 2D section of the SEG/EAGE Overthrust model (Aminzadeh et al., 1997) that was resampled and assigned a grid spacing of 10 m; it does not keep the original dimensions. Output models are 569 × 229 including the absorbing boundary (`i * 229 + j`), 521,204 bytes.
+The model files are raw little-endian float32, 501 (x) × 161 (z), depth fastest, 322,644 bytes each. The true model is a 2D section of the SEG/EAGE Overthrust model (Aminzadeh et al., 1997) that was resampled and assigned a grid spacing of 10 m. Output models are 569 × 229 including the absorbing boundary (`i * 229 + j`), 521,204 bytes.
 
 Aminzadeh, F., Brac, J., Kunz, T., 1997. 3-D Salt and Overthrust Models. SEG/EAGE 3-D Modeling Series No. 1. Society of Exploration Geophysicists.
 
-### 7.4 Time alignment in the gradient
+### 7.4 Second time derivative in the gradient
 
-All programs compute the second time derivative of the forward wavefield from three consecutive stored slices. `ti.cu` in the repository root and all `tifwi*` programs use slices `k-2, k-1, k`, which are aligned with residual time `k`. `ti_4Hz.cu`, `overthrust/ti.cu` and `overthrust/ti_5Hz.cu` use slices `k-1, k, k+1`, i.e. a shift of one time step.
+All programs compute the second time derivative of the forward wavefield from three consecutive stored slices. `ti.cu` in the repository root and all `tifwi*` programs use slices `k-2, k-1, k` at residual time step `k`. `ti_4Hz.cu`, `overthrust/ti.cu` and `overthrust/ti_5Hz.cu` use slices `k-1, k, k+1`.

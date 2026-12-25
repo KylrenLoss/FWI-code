@@ -1,6 +1,6 @@
 /*
  * tifwi.cu - Multiscale FWI of a 2D Overthrust section, starting
- *                       from the trace-integration FWI result, CUDA implementation
+ *                       from the TIFWI result, CUDA implementation
  * ------------------------------------------------------------------------
  * Reads ./output/vp_inv_final.bin produced by ti.cu as the initial model and inverts
  * in stages of increasing Ricker peak frequency (STAGE_F0); each stage starts from
@@ -27,7 +27,7 @@
  *   grad_prec_iter_NN.bin     preconditioned gradient       (SAVE_GRAD = 1)
  *   illum_src_iter_NN.bin     source-side illumination      (SAVE_GRAD = 1 and PRECOND_ILLUM = 1)
  *   obj_history.bin           objective function (one value per iteration of the stage)
- *   alpha_history.bin         step length
+ *   alpha_history.bin         step size
  *   beta_history.bin          PRP coefficient
  *   gradnorm_history.bin      L2 norm of the raw gradient
  *   rmse_target_history.bin   RMSE over the target region
@@ -123,8 +123,7 @@
  *   STAGE_SM_R    Gaussian kernel radius (grid points), used if STAGE_SMOOTH = 1
  *   STAGE_SM_SIG  Gaussian sigma (grid points),         used if STAGE_SMOOTH = 1
  *   STAGE_LP_FC   center frequency (Hz) of the zero-phase wavelet low-pass, 0 = none;
- *                 the 35 Hz low-pass keeps the 30 Hz stage in the same frequency band
- *                 as the Marmousi experiment */
+ *                 the 30 Hz stage uses the same 35 Hz low-pass as the Marmousi-II example */
 #define N_STAGES     3
 static const float STAGE_F0[N_STAGES]     = { 10.0f, 20.0f, 30.0f };
 static const int   STAGE_ITER[N_STAGES]   = { 50,    50,    50    };
@@ -1294,7 +1293,7 @@ static void run_stage(float f0, int n_iter, int smooth, int sm_R, float sm_sig, 
         /* L2 norm of the raw gradient d_g (before masking and preconditioning) */
         h_gradnorm_hist[k] = sqrtf(reduce_norm2(d_g, NXZ));
 
-        /* ---- 3. step length by Born finite difference ---- */
+        /* ---- 3. step size by Born finite difference ---- */
         snprintf(prefix, 64, "  it %2d/%d step  ", k+1, n_iter);
 
         float max_v = reduce_max(d_v_curr, NXZ);
@@ -1557,7 +1556,7 @@ int main(int argc, char** argv) {
     memcpy(h_true_model, h_buf, bytes_NXZ);
     CK(cudaMemcpy(d_v_obs_model, h_buf, bytes_NXZ, cudaMemcpyHostToDevice));
 
-    /* the TI result covers the extended grid (padding included) */
+    /* the TIFWI result covers the extended grid (padding included) */
     printf(">> Reading TI-stage initial model %s ...\n", INIT_DIR INIT_MODEL_FILE);
     read_bin(INIT_DIR INIT_MODEL_FILE, h_buf, NXZ);
     check_model(h_buf, "init(TI)");

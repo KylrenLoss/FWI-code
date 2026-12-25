@@ -1,11 +1,11 @@
 /*
- * ti_5Hz.cu - TI-FWI of a 2D Overthrust section with missing low frequencies (below 5 Hz),
+ * ti_5Hz.cu - TIFWI of a 2D Overthrust section with missing low frequencies (below 5 Hz),
  *             CUDA implementation
  * ------------------------------------------------------------------------
  * The source wavelet is high-pass filtered (zero-phase trapezoid, 5-6 Hz ramp) before
  * any modeling, so observed and synthetic data lack the same low frequencies. The
  * wavelet and the observed data are then passed through the same number of
- * Kaiser-weighted sliding-window trace integrations, followed by acoustic FWI.
+ * Kaiser-windowed local time-window integrations, followed by acoustic FWI.
  * The final model is the initial model of tifwi_5Hz.cu.
  *
  * Inputs (./model_bin/, float32, NX_C x NZ_C, depth fastest):
@@ -15,11 +15,11 @@
  * Outputs (./output_5Hz/, float32):
  *   obs_data.bin              observed data, stored as [shot][time][receiver],
  *                             receiver index fastest
- *   obs_data_int.bin          trace-integrated, normalized observed data (used in inversion)
+ *   obs_data_int.bin          integrated, normalized observed data (used in inversion)
  *   wavelet_raw.bin           unfiltered Ricker wavelet (NT)
  *   wavelet_hp.bin            wavelet after the high-pass (NT)
- *   wavelet_orig.bin          wavelet before trace integration (NT), same as wavelet_hp.bin
- *   wavelet_int.bin           trace-integrated, normalized wavelet (used in inversion)
+ *   wavelet_orig.bin          wavelet before local time-window integration (NT), same as wavelet_hp.bin
+ *   wavelet_int.bin           integrated, normalized wavelet (used in inversion)
  *   vp_inv_iter_NN.bin        velocity model every SAVE_EVERY iterations
  *                             (extended grid NZ_E x NX_E, incl. padding)
  *   vp_inv_final.bin          final velocity model (same layout)
@@ -27,7 +27,7 @@
  *   grad_prec_iter_NN.bin     preconditioned gradient       (SAVE_GRAD = 1)
  *   illum_src_iter_NN.bin     source-side illumination      (SAVE_GRAD = 1 and PRECOND_ILLUM = 1)
  *   obj_history.bin           objective function            (K_ITER)
- *   alpha_history.bin         step length                   (K_ITER)
+ *   alpha_history.bin         step size                   (K_ITER)
  *   beta_history.bin          PRP coefficient               (K_ITER)
  *   gradnorm_history.bin      L2 norm of the raw gradient   (K_ITER)
  *
@@ -124,7 +124,7 @@
 #define VMIN_CLAMP   1500.0f
 #define VMAX_CLAMP   6000.0f
 
-/* ---- Trace integration: N_TI_ITER passes, window length 2*TI_TW_HALF+1 = 177 samples ---- */
+/* ---- Local time-window integration: N_TI_ITER passes, window length 2*TI_TW_HALF+1 = 177 samples ---- */
 #define N_TI_ITER    6
 #define TI_TW_HALF   88
 #define TI_KAISER_BETA  6.0         /* Kaiser window beta, 0 = rectangular */
@@ -916,7 +916,7 @@ static void read_model_padded(const char* path, float* h_v) {
     }
 }
 
-/* Print the velocity range and water-layer thickness; warn if they conflict with the macros */
+/* Print the velocity range and water-layer thickness; report values that differ from the macros */
 static void check_model(const float* h_v, const char* name) {
     float vmin = 1e30f, vmax = -1e30f;
     int nw_min = NZ_C, nw_max = 0;
@@ -955,8 +955,8 @@ static void compute_geometry(int* h_idx_srcs, int* h_idx_recs_all) {
     }
 }
 
-/* ============================ Trace integration (host) ============================
- * Weighted sliding-window integration y(t) = sum_{m=-Tw}^{Tw} h(m)*x(t-m), with zero
+/* ============================ Local time-window integration (host) ============================
+ * Local time-window integration y(t) = sum_{m=-Tw}^{Tw} h(m)*x(t-m), with zero
  * padding at both ends, repeated n_iter times. h is a Kaiser window
  * h(m) = I0(beta*sqrt(1-(m/Tw)^2)) / I0(beta); beta = 0 gives a rectangular window.
  * MATLAB equivalent:
@@ -1007,7 +1007,7 @@ static float* ti_make_window(int Tw, double beta, int normalize)
     return h;
 }
 
-/* n-pass weighted sliding-window integration of one trace (in place); h has length 2*Tw+1, centered at h[Tw] */
+/* n-pass local time-window integration of one trace (in place); h has length 2*Tw+1, centered at h[Tw] */
 static void integrate_trace(float* trace, float* tmp, const float* h,
                              int N, int Tw, int n_iter)
 {
@@ -1040,7 +1040,7 @@ static void integrate_trace(float* trace, float* tmp, const float* h,
     }
 }
 
-/* n-pass trace integration of the wavelet (in place) */
+/* n-pass local time-window integration of the wavelet (in place) */
 static void integrate_wavelet_n(float* wavelet, int nt, int Tw, int n_iter) {
     if (n_iter <= 0 || Tw <= 0) return;
     float* tmp = (float*)malloc(nt * sizeof(float));
@@ -1049,7 +1049,7 @@ static void integrate_wavelet_n(float* wavelet, int nt, int Tw, int n_iter) {
     free(tmp); free(h);
 }
 
-/* n-pass trace integration of all observed traces (in place); data stored as
+/* n-pass local time-window integration of all observed traces (in place); data stored as
  * [shot][time][receiver], receiver index fastest */
 static void integrate_obs_n(float* h_obs, int nshot, int nrec, int nt,
                              int Tw, int n_iter)
@@ -1239,7 +1239,7 @@ static void smooth_masked(float* d_field) {
 /* ================================ Main ================================ */
 int main(int argc, char** argv) {
     printf("\n========================================================\n");
-    printf("  Trace-Integration FWI on Overthrust 2D (CUDA)  \n");
+    printf("  TIFWI on Overthrust 2D (CUDA)  \n");
     printf("  Grid    : %d (z) x %d (x) extended, %d (z) x %d (x) true\n",
            NZ_E, NX_E, NZ_C, NX_C);
     printf("  ABC     : L_PAD=%d  B_CAL=%d  N_FD=%d (equal on all sides)     \n",
@@ -1268,7 +1268,7 @@ int main(int argc, char** argv) {
     printf("  Highpass: disabled (full band)\n");
 #endif
     printf("  K_iter  : %d\n", K_ITER);
-    printf("  Trace integration: n=%d, T_w=%d (window=%d samples = %.1f ms)\n",
+    printf("  Local time-window integration: n=%d, T_w=%d (window=%d samples = %.1f ms)\n",
            N_TI_ITER, TI_TW_HALF, 2*TI_TW_HALF+1, (2*TI_TW_HALF+1)*DT*1000.0f);
     printf("  Window   : %s (beta=%.2f, sum-normalized=%d)              \n",
            (TI_KAISER_BETA > 0.0) ? "Kaiser" : "Rectangular",
@@ -1483,8 +1483,8 @@ int main(int argc, char** argv) {
     CK(cudaFree(d_v_obs_model));
 
     /* ============================================================
-       STEP 4.5: trace-integration preprocessing
-       Trace integration is a linear time-invariant filter that commutes with
+       STEP 4.5: local time-window integration
+       Local time-window integration is a linear time-invariant filter that commutes with
        forward modeling, so the wavelet and the observed data only need the
        same number of integrations. Both are then scaled by the peak of the
        integrated wavelet (the update alpha*d is invariant to this common scaling).
@@ -1493,7 +1493,7 @@ int main(int argc, char** argv) {
         write_bin(OUT_DIR "wavelet_orig.bin", h_wavelet, NT);
 
         /* integrate wavelet */
-        printf("\n>> Applying %d-times trace integration to source wavelet ...\n",
+        printf("\n>> Applying %d-times local time-window integration to source wavelet ...\n",
                N_TI_ITER);
         integrate_wavelet_n(h_wavelet, NT, TI_TW_HALF, N_TI_ITER);
 
@@ -1501,7 +1501,7 @@ int main(int argc, char** argv) {
         float* h_obs = (float*)malloc(bytes_data);
         CK(cudaMemcpy(h_obs, d_obs_all, bytes_data, cudaMemcpyDeviceToHost));
 
-        printf(">> Applying %d-times trace integration to obs data ...\n",
+        printf(">> Applying %d-times local time-window integration to obs data ...\n",
                N_TI_ITER);
         double t_int = now_sec();
         integrate_obs_n(h_obs, N_SHOTS, N_RECS, NT, TI_TW_HALF, N_TI_ITER);
@@ -1603,8 +1603,6 @@ int main(int argc, char** argv) {
             float Ir_max = masked_max(d_I_rec);
             inv_Is = (Is_max > 1e-30f) ? 1.0f / Is_max : 0.0f;
             inv_Ir = (Ir_max > 1e-30f) ? 1.0f / Ir_max : 0.0f;
-            printf("    [DBG-P] k=%d  Is_max=%.4e  Ir_max=%.4e\n",
-                   k, Is_max, Ir_max);
 #endif
             k_precond_grad<<<nblk1, 256>>>(d_g_tilde, d_g, d_I_src, d_I_rec,
                                             d_v_curr, d_M,
@@ -1614,17 +1612,6 @@ int main(int argc, char** argv) {
 #else
             k_apply_taper<<<nblk1, 256>>>(d_g_tilde, d_M);
 #endif
-        }
-
-        /* diagnostic norms (printed only) */
-        {
-            float gn2   = reduce_norm2(d_g,            NXZ);
-            float gtn2  = reduce_norm2(d_g_tilde,      NXZ);
-            float gtpn2 = reduce_norm2(d_g_tilde_prev, NXZ);
-            float dpn2  = reduce_norm2(d_d_prev,       NXZ);
-            printf("    [DBG-A] k=%d  gn2=%.4e  gtn2=%.4e  gtpn2=%.4e  dpn2=%.4e\n",
-                   k, gn2, gtn2, gtpn2, dpn2);
-            fflush(stdout);
         }
 
         /* PRP: beta = g~ . (g~ - g~_prev) / ||g~_prev||^2 */
@@ -1637,9 +1624,6 @@ int main(int argc, char** argv) {
             float num   = reduce_dot(d_g_tilde, d_diff, NXZ);
             float denom = reduce_norm2(d_g_tilde_prev, NXZ);
             if (denom > 1e-30f) beta = num / denom;
-            printf("    [DBG-B] k=%d  num=%.4e  denom=%.4e  beta=%.4e\n",
-                   k, num, denom, beta);
-            fflush(stdout);
         }
         h_beta_hist[k] = beta;
 
@@ -1649,7 +1633,7 @@ int main(int argc, char** argv) {
         /* L2 norm of the raw gradient d_g (before masking and preconditioning) */
         h_gradnorm_hist[k] = sqrtf(reduce_norm2(d_g, NXZ));
 
-        /* ---- 3. step length by Born finite difference ---- */
+        /* ---- 3. step size by Born finite difference ---- */
         snprintf(prefix, 64, "  it %2d/%d step  ", k+1, K_ITER);
 
         float max_v = reduce_max(d_v_curr, NXZ);

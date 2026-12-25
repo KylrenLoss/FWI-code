@@ -1,5 +1,5 @@
 /*
- * tifwi.cu - Multiscale FWI starting from the trace-integration FWI result, CUDA implementation
+ * tifwi.cu - Multiscale FWI starting from the TIFWI result, CUDA implementation
  * ------------------------------------------------------------------------
  * Reads ./output/vp_inv_final.bin produced by ti.cu as the initial model and inverts
  * in stages of increasing Ricker peak frequency (STAGE_F0); each stage starts from
@@ -23,7 +23,7 @@
  *   grad_prec_iter_NN.bin     preconditioned gradient       (SAVE_GRAD = 1)
  *   illum_src_iter_NN.bin     source-side illumination      (SAVE_GRAD = 1 and PRECOND_ILLUM = 1)
  *   obj_history.bin           objective function (one value per iteration of the stage)
- *   alpha_history.bin         step length
+ *   alpha_history.bin         step size
  *   beta_history.bin          PRP coefficient
  *   gradnorm_history.bin      L2 norm of the raw gradient
  *   rmse_target_history.bin   RMSE over the target region, water layer included
@@ -1197,7 +1197,7 @@ static void run_stage(float f0, int n_iter, int smooth, float lp_fc,
         /* L2 norm of the raw gradient d_g (before masking and preconditioning) */
         h_gradnorm_hist[k] = sqrtf(reduce_norm2(d_g, NXZ));
 
-        /* ---- 3. step length by Born finite difference ---- */
+        /* ---- 3. step size by Born finite difference ---- */
         snprintf(prefix, 64, "  it %2d/%d step  ", k+1, n_iter);
 
         float max_v = reduce_max(d_v_curr, NXZ);
